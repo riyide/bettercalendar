@@ -9,9 +9,9 @@ const { pathToFileURL } = require("node:url");
 
 const PORT = 20000 + ([...app.getName()].reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0) % 12000);
 const HOST = `127.0.0.1:${PORT}`;
-const DIST = path.join(__dirname, "dist");
+const DIST = path.join(__dirname, "..", ".output");
 const SERVER = ["index.mjs", "index.js"].map((f) => path.join(DIST, "server", f)).find((f) => fs.existsSync(f));
-const CLIENT = SERVER ? path.join(DIST, "client") : DIST;
+const CLIENT = path.join(DIST, "public");
 
 async function fileResponse(file, range) {
   const { size } = fs.statSync(file);

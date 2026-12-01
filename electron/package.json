@@ -1,1 +1,7 @@
-{ "name": "minimal-calendar", "productName": "Calendar", "version": "1.0.0", "main": "main.cjs" }
+{
+  "name": "better-calendar",
+  "productName": "Better Calendar",
+  "version": "1.0.0",
+  "description": "A minimalist desktop calendar with full-screen reminders",
+  "main": "main.cjs"
+}
