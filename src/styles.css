@@ -70,27 +70,28 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", system-ui, sans-serif;
 }
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.129 0.042 264.695);
-  --card: oklch(1 0 0);
+  --background: oklch(0.985 0.006 85);
+  --foreground: oklch(0.18 0 0);
+  --card: oklch(0.995 0.003 85);
   --card-foreground: oklch(0.129 0.042 264.695);
-  --popover: oklch(1 0 0);
+  --popover: oklch(0.995 0.003 85);
   --popover-foreground: oklch(0.129 0.042 264.695);
-  --primary: oklch(0.208 0.042 265.755);
+  --primary: oklch(0.18 0 0);
   --primary-foreground: oklch(0.984 0.003 247.858);
-  --secondary: oklch(0.968 0.007 247.896);
+  --secondary: oklch(0.955 0.006 85);
   --secondary-foreground: oklch(0.208 0.042 265.755);
   --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
+  --muted-foreground: oklch(0.56 0.005 85);
   --accent: oklch(0.968 0.007 247.896);
   --accent-foreground: oklch(0.208 0.042 265.755);
   --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: oklch(0.984 0.003 247.858);
-  --border: oklch(0.929 0.013 255.508);
+  --border: oklch(0.91 0.006 85);
   --input: oklch(0.929 0.013 255.508);
   --ring: oklch(0.704 0.04 256.788);
   --chart-1: oklch(0.646 0.222 41.116);
@@ -153,4 +154,19 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
   }
+}
+
+@utility shadow-soft {
+  box-shadow: 0 24px 60px -20px color-mix(in oklab, var(--foreground) 18%, transparent);
+}
+
+@keyframes month-in {
+  from { opacity: 0; transform: translateX(var(--slide, 0)); }
+  to { opacity: 1; transform: none; }
+}
+@utility animate-month {
+  animation: month-in 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@layer base {
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 }

@@ -28,3 +28,6 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+- Calendar events are stored in browser localStorage (key calendar.events.v1) for now; why: no accounts yet, move to Lovable Cloud when sign-in is added.
+- Month grid logic lives in src/lib/calendar.ts with tests in src/test/calendar.test.ts; why: keeps date math testable outside the UI.
