@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { EventDialog } from "@/components/EventDialog";
 import { monthGrid, sortEvents, toKey, type CalEvent } from "@/lib/calendar";
 
@@ -20,6 +20,8 @@ export const Route = createFileRoute("/")({
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STORAGE = "calendar.events.v1";
+const DISMISSED = "calendar.dismissed.v1";
+const ALARM_WINDOW_MS = 60 * 60 * 1000;
 
 function fmtTime(t: string) {
   const [h = 0, m = 0] = t.split(":").map(Number);
@@ -49,6 +51,28 @@ function Index() {
     if (loaded) localStorage.setItem(STORAGE, JSON.stringify(events));
   }, [events, loaded]);
 
+  const [dismissed, setDismissed] = useState<string[]>([]);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    try { setDismissed(JSON.parse(localStorage.getItem(DISMISSED) ?? "[]") as string[]); } catch { /* ignore */ }
+    const t = setInterval(() => setNow(Date.now()), 5000);
+    return () => clearInterval(t);
+  }, []);
+  const ringing = useMemo(() => {
+    if (!loaded) return null;
+    return sortEvents(events).find((e) => {
+      const [y = 0, mo = 1, d = 1] = e.date.split("-").map(Number);
+      const [h = 0, mi = 0] = e.time.split(":").map(Number);
+      const due = new Date(y, mo - 1, d, h, mi).getTime();
+      return !dismissed.includes(e.id) && due <= now && now - due < ALARM_WINDOW_MS;
+    }) ?? null;
+  }, [events, dismissed, now, loaded]);
+  const dismiss = (id: string) => {
+    const next = [...dismissed, id];
+    setDismissed(next);
+    localStorage.setItem(DISMISSED, JSON.stringify(next));
+  };
+
   const days = useMemo(() => monthGrid(view.y, view.m), [view]);
   const byDate = useMemo(() => {
     const map = new Map<string, CalEvent[]>();
@@ -57,6 +81,7 @@ function Index() {
   }, [events]);
 
   const todayKey = toKey(today);
+  const isCurrentMonth = view.y === today.getFullYear() && view.m === today.getMonth();
   const monthName = new Date(view.y, view.m, 1).toLocaleDateString(undefined, { month: "long" });
 
   const shift = (n: number) => {
@@ -75,6 +100,11 @@ function Index() {
   };
 
   const save = (e: CalEvent) => {
+    if (dismissed.includes(e.id)) {
+      const next = dismissed.filter((x) => x !== e.id);
+      setDismissed(next);
+      localStorage.setItem(DISMISSED, JSON.stringify(next));
+    }
     setEvents((list) => [...list.filter((x) => x.id !== e.id), e]);
     setSelected(e.date);
     setDialog({ open: false, event: null });
@@ -90,9 +120,17 @@ function Index() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="sticky top-0 z-10 border-b border-border bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5 sm:px-10">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            {monthName} <span className="font-normal text-muted-foreground">{view.y}</span>
-          </h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <h1 className="text-2xl font-semibold tracking-tight transition-colors sm:text-3xl">
+              <span className={isCurrentMonth ? "text-highlight" : ""}>{monthName}</span>{" "}
+              <span className="font-normal text-muted-foreground">{view.y}</span>
+            </h1>
+            {isCurrentMonth && (
+              <span className="hidden rounded-full bg-highlight-soft px-3 py-1 text-xs font-medium text-highlight animate-in fade-in zoom-in-90 sm:inline">
+                ✨ This month
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-1">
             <button onClick={goToday} className="mr-2 rounded-full border border-border px-4 py-1.5 text-sm font-medium transition hover:bg-secondary active:scale-95">
               Today
@@ -114,7 +152,7 @@ function Index() {
         </div>
         <div
           key={`${view.y}-${view.m}`}
-          className="grid grid-cols-7 overflow-hidden rounded-2xl border border-border bg-card animate-month"
+          className={`grid grid-cols-7 overflow-hidden rounded-2xl border bg-card animate-month transition-shadow ${isCurrentMonth ? "border-highlight/40 shadow-[0_0_0_4px_var(--highlight-soft)]" : "border-border"}`}
           style={{ ["--slide" as string]: `${dir * 16}px` }}
         >
           {days.map((d, i) => {
@@ -132,11 +170,12 @@ function Index() {
                 onClick={() => setSelected(key)}
                 onDoubleClick={() => { setSelected(key); setDialog({ open: true, event: null }); }}
                 onKeyDown={(e) => { if (e.key === "Enter") setSelected(key); }}
-                className={`group relative min-h-24 cursor-pointer border-border p-2 text-left transition-colors sm:min-h-32 sm:p-3 ${i % 7 !== 6 ? "border-r" : ""} ${i < 35 ? "border-b" : ""} ${isSel ? "bg-secondary" : "hover:bg-secondary/60"}`}
+                className={`group relative min-h-24 cursor-pointer border-border p-2 text-left transition-colors sm:min-h-32 sm:p-3 ${i % 7 !== 6 ? "border-r" : ""} ${i < 35 ? "border-b" : ""} ${isToday ? "bg-highlight-soft" : isSel ? "bg-secondary" : "hover:bg-secondary/60"} ${isToday && isSel ? "ring-2 ring-inset ring-highlight/50" : ""}`}
               >
-                <span className={`inline-grid size-7 place-items-center rounded-full text-sm transition ${isToday ? "bg-primary font-semibold text-primary-foreground" : inMonth ? "text-foreground" : "text-muted-foreground/50"}`}>
+                <span className={`inline-grid size-7 place-items-center rounded-full text-sm transition ${isToday ? "bg-highlight font-semibold text-primary-foreground shadow-md" : inMonth ? "text-foreground" : "text-muted-foreground/50"}`}>
                   {d.getDate()}
                 </span>
+                {isToday && <span className="ml-1.5 text-[10px] font-semibold uppercase tracking-wider text-highlight">Today</span>}
                 <div className="mt-1 space-y-1">
                   {list.slice(0, 3).map((ev) => (
                     <button
@@ -163,6 +202,22 @@ function Index() {
           onOpen={(ev) => setDialog({ open: true, event: ev })}
         />
       </main>
+
+      {ringing && (
+        <div role="alertdialog" aria-label="Event alarm" className="fixed inset-0 z-50 grid place-items-center bg-foreground/40 p-6 backdrop-blur-md animate-in fade-in duration-300">
+          <div className="w-full max-w-sm rounded-3xl bg-card p-10 text-center shadow-soft animate-in zoom-in-90 duration-300">
+            <div className="mx-auto grid size-16 place-items-center rounded-full bg-highlight-soft text-highlight">
+              <Bell className="size-8 animate-ring" strokeWidth={1.75} />
+            </div>
+            <p className="mt-6 text-sm font-medium uppercase tracking-widest text-muted-foreground">It's time</p>
+            <h2 className="mt-2 text-2xl font-semibold tracking-tight">{ringing.title}</h2>
+            <p className="mt-1 text-muted-foreground">{fmtTime(ringing.time)}</p>
+            <button autoFocus onClick={() => dismiss(ringing.id)} className="mt-8 w-full rounded-full bg-primary py-3 text-sm font-medium text-primary-foreground transition hover:opacity-85 active:scale-[0.97]">
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       <EventDialog
         open={dialog.open}
