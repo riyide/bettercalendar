@@ -32,3 +32,6 @@ use the editor.
 - Calendar events are stored in browser localStorage (key calendar.events.v1) for now; why: no accounts yet, move to Lovable Cloud when sign-in is added.
 - Month grid logic lives in src/lib/calendar.ts with tests in src/test/calendar.test.ts; why: keeps date math testable outside the UI.
 - Event alarms: full-screen overlay fires for events due within the last hour while the app is open; dismissed ids in localStorage calendar.dismissed.v1, cleared when an event is edited; why: alarm must be clicked off and not re-ring after reload.
+- Desktop: electron/ (main.cjs, preload.cjs) wraps the bundled build; web code talks to it only via the optional window.calendarDesktop bridge (src/lib/desktop.ts); why: the same app must keep working in a plain browser.
+- Reminders run in the renderer (src/lib/reminders.ts); Electron keeps them alive when minimized/hidden via backgroundThrottling:false and close-to-tray; why: one scheduler for web and desktop.
+- App "now" = real time + user offset (src/lib/clock.ts, calendar.clockOffset.v1); appearance colors override CSS tokens at runtime (src/lib/appearance.ts); why: Settings can change date/time and colors without touching styles.css.

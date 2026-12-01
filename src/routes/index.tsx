@@ -1,6 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { Bell, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { Bell, ChevronLeft, ChevronRight, Plus, Settings } from "lucide-react";
+import { SettingsSheet } from "@/components/SettingsSheet";
+import { applyAppearance, readAppearance, APPEARANCE_KEY, DEFAULT_APPEARANCE, type Appearance } from "@/lib/appearance";
+import { offsetFor, readOffset, writeOffset } from "@/lib/clock";
+import { desktop } from "@/lib/desktop";
+import { findDue } from "@/lib/reminders";
 import { EventDialog } from "@/components/EventDialog";
 import { monthGrid, sortEvents, toKey, type CalEvent } from "@/lib/calendar";
 
@@ -21,7 +26,6 @@ export const Route = createFileRoute("/")({
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const STORAGE = "calendar.events.v1";
 const DISMISSED = "calendar.dismissed.v1";
-const ALARM_WINDOW_MS = 60 * 60 * 1000;
 
 function fmtTime(t: string) {
   const [h = 0, m = 0] = t.split(":").map(Number);
@@ -30,7 +34,11 @@ function fmtTime(t: string) {
 }
 
 function Index() {
-  const [today, setToday] = useState(() => new Date());
+  const [offset, setOffset] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+  const today = useMemo(() => new Date(now), [now]);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
   const [view, setView] = useState(() => ({ y: today.getFullYear(), m: today.getMonth() }));
   const [dir, setDir] = useState(0);
   const [selected, setSelected] = useState(() => toKey(today));
@@ -39,8 +47,12 @@ function Index() {
   const [dialog, setDialog] = useState<{ open: boolean; event: CalEvent | null }>({ open: false, event: null });
 
   useEffect(() => {
-    const now = new Date();
-    setToday(now);
+    const off = readOffset();
+    setOffset(off);
+    setNow(Date.now() + off);
+    const app = readAppearance();
+    setAppearance(app);
+    if (localStorage.getItem(APPEARANCE_KEY)) applyAppearance(app);
     try {
       const raw = localStorage.getItem(STORAGE);
       if (raw) setEvents(JSON.parse(raw) as CalEvent[]);
@@ -48,29 +60,49 @@ function Index() {
     setLoaded(true);
   }, []);
   useEffect(() => {
-    if (loaded) localStorage.setItem(STORAGE, JSON.stringify(events));
+    if (!loaded) return;
+    localStorage.setItem(STORAGE, JSON.stringify(events));
+    desktop()?.syncEvents(events);
   }, [events, loaded]);
 
   const [dismissed, setDismissed] = useState<string[]>([]);
-  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     try { setDismissed(JSON.parse(localStorage.getItem(DISMISSED) ?? "[]") as string[]); } catch { /* ignore */ }
-    const t = setInterval(() => setNow(Date.now()), 5000);
+    const t = setInterval(() => setNow(Date.now() + offset), 1000);
     return () => clearInterval(t);
-  }, []);
+  }, [offset]);
   const ringing = useMemo(() => {
     if (!loaded) return null;
-    return sortEvents(events).find((e) => {
-      const [y = 0, mo = 1, d = 1] = e.date.split("-").map(Number);
-      const [h = 0, mi = 0] = e.time.split(":").map(Number);
-      const due = new Date(y, mo - 1, d, h, mi).getTime();
-      return !dismissed.includes(e.id) && due <= now && now - due < ALARM_WINDOW_MS;
-    }) ?? null;
+    return findDue(events, dismissed, now);
   }, [events, dismissed, now, loaded]);
+  const ringingId = ringing?.id;
+  useEffect(() => {
+    if (!ringing) return;
+    const bridge = desktop();
+    bridge?.notify(ringing.title, `It's time · ${fmtTime(ringing.time)}`);
+    bridge?.showAlarm(ringing);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ringingId]);
+
+  const setClock = (target: Date | null) => {
+    const off = target ? offsetFor(target) : 0;
+    writeOffset(off);
+    setOffset(off);
+    const t = new Date(Date.now() + off);
+    setNow(t.getTime());
+    setView({ y: t.getFullYear(), m: t.getMonth() });
+    setSelected(toKey(t));
+  };
+  const changeAppearance = (a: Appearance) => {
+    setAppearance(a);
+    localStorage.setItem(APPEARANCE_KEY, JSON.stringify(a));
+    applyAppearance(a);
+  };
   const dismiss = (id: string) => {
     const next = [...dismissed, id];
     setDismissed(next);
     localStorage.setItem(DISMISSED, JSON.stringify(next));
+    desktop()?.alarmDismissed();
   };
 
   const days = useMemo(() => monthGrid(view.y, view.m), [view]);
@@ -132,11 +164,24 @@ function Index() {
             )}
           </div>
           <div className="flex items-center gap-1">
+            <button
+              aria-label="Current time"
+              onClick={() => setSettingsOpen(true)}
+              className="mr-3 hidden text-right leading-tight transition hover:opacity-70 md:block"
+            >
+              <span className="block text-sm font-semibold tabular-nums">
+                {today.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+              </span>
+              <span className="block text-xs text-muted-foreground">
+                {today.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}
+              </span>
+            </button>
             <button onClick={goToday} className="mr-2 rounded-full border border-border px-4 py-1.5 text-sm font-medium transition hover:bg-secondary active:scale-95">
               Today
             </button>
             <button aria-label="Previous month" onClick={() => shift(-1)} className={iconBtn}><ChevronLeft className="size-5" strokeWidth={1.5} /></button>
             <button aria-label="Next month" onClick={() => shift(1)} className={iconBtn}><ChevronRight className="size-5" strokeWidth={1.5} /></button>
+            <button aria-label="Settings" onClick={() => setSettingsOpen(true)} className={iconBtn}><Settings className="size-[18px]" strokeWidth={1.5} /></button>
             <button aria-label="New event" onClick={() => setDialog({ open: true, event: null })} className="ml-2 grid size-9 place-items-center rounded-full bg-primary text-primary-foreground transition hover:opacity-85 active:scale-95">
               <Plus className="size-5" strokeWidth={1.75} />
             </button>
@@ -218,6 +263,16 @@ function Index() {
           </div>
         </div>
       )}
+
+      <SettingsSheet
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        now={now}
+        offset={offset}
+        onSetClock={setClock}
+        appearance={appearance}
+        onAppearance={changeAppearance}
+      />
 
       <EventDialog
         open={dialog.open}
